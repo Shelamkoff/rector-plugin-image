@@ -1,0 +1,37 @@
+{
+  "name": "@shelamkoff/rector-plugin-image",
+  "version": "2.0.1",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "src",
+    "LICENSE",
+    "NOTICE",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Shelamkoff/rector-plugin-image.git"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "description": "Rector image editing plugin",
+  "exports": {
+    ".": {
+      "types": "./src/plugins/image/index.d.ts",
+      "import": "./src/plugins/image/index.js"
+    },
+    "./styles.css": "./src/styles/plugins/image.css"
+  },
+  "dependencies": {
+    "@shelamkoff/rector-model": "2.0.1"
+  }
+}
