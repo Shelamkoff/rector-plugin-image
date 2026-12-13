@@ -2,7 +2,7 @@ import type {} from './locale/keys.js'
 /**
  * Create an immutable Image block definition with optional upload/source actions and stylesheet configuration.
  * @param {{uploadFile?:ImageUpload,actions?:Array<{icon?:string,label:string,handler:ImageSourceHandler}>,injectStyles?:boolean,css?:string}} [config]
- * @returns {import('../../plugin-kit/types.js').BlockPluginDefinition<any>}
+ * @returns {import('@shelamkoff/rector-model/plugin-kit/types').BlockPluginDefinition<any>}
  */
 export function createImagePlugin(config?: {
     uploadFile?: ImageUpload;

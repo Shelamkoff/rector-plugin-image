@@ -20,8 +20,8 @@ import { createMediaDropzone } from '../shared/mediaDropzone.js'
 import { createPluginLayer } from '../shared/layer.js'
 import { createPluginPanelPositioner } from '../shared/positionPluginPanel.js'
 
-/** @import { BlockPluginRuntime, BlockPluginRuntimeContext, ConversionCapability, DataTask, EmptyCapability, PasteCapability, SettingsPanelContext } from '../../plugin-kit/types.js' */
-/** @import { ImageData as ImageBlockData } from '../../shared/blockDataTypes.js' */
+/** @import { BlockPluginRuntime, BlockPluginRuntimeContext, ConversionCapability, DataTask, EmptyCapability, PasteCapability, SettingsPanelContext } from '@shelamkoff/rector-model/plugin-kit/types' */
+/** @import { ImageData as ImageBlockData } from '@shelamkoff/rector-model/shared/blockDataTypes.js' */
 
 const editorStyles=new URL('./image.css?no-inline', import.meta.url).href
 const sourceEditorStyles=new URL('../shared/sourceEditor.css?no-inline', import.meta.url).href
@@ -224,7 +224,7 @@ function renderImageSettings(context,signal,focusOwner){
 /**
  * Create an immutable Image block definition with optional upload/source actions and stylesheet configuration.
  * @param {{uploadFile?:ImageUpload,actions?:Array<{icon?:string,label:string,handler:ImageSourceHandler}>,injectStyles?:boolean,css?:string}} [config]
- * @returns {import('../../plugin-kit/types').BlockPluginDefinition<any>}
+ * @returns {import('@shelamkoff/rector-model/plugin-kit/types').BlockPluginDefinition<any>}
  */
 export function createImagePlugin(config={}){
   if(!config||typeof config!=='object'||Array.isArray(config))throw new TypeError('Image configuration must be an object')

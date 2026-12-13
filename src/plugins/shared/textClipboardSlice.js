@@ -2,7 +2,7 @@
  * Copy selected author text from a media/card block without copying unselected
  * assets. Cutting keeps its assets, settings, identities and untouched fields.
  * @param {{mapRichText:Function}} schema
- * @returns {import('../../plugin-kit/types').ClipboardCapability<any>}
+ * @returns {import('@shelamkoff/rector-model/plugin-kit/types').ClipboardCapability<any>}
  */
 export function createTextClipboardSlice(schema) {
   return Object.freeze({

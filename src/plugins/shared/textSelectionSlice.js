@@ -4,7 +4,7 @@
  * No DOM or editor managers participate in this pure plugin capability.
  * @param {{mapRichText:Function}} schema
  * @param {boolean} [retainUnselectedFields] Preserve empty fields outside the range.
- * @returns {import('../../plugin-kit/types').SelectionSliceCapability<any>}
+ * @returns {import('@shelamkoff/rector-model/plugin-kit/types').SelectionSliceCapability<any>}
  */
 export function createTextSelectionSlice(schema, retainUnselectedFields = false) {
   return Object.freeze({
