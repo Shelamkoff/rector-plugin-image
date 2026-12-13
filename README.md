@@ -9,6 +9,6 @@ The package uses the shared [Rector document model](https://github.com/Shelamkof
 - `@shelamkoff/rector-plugin-image` — JavaScript module and TypeScript declarations.
 - `@shelamkoff/rector-plugin-image/styles.css` — Stylesheet.
 
-[Original image source and integration tests](https://github.com/Shelamkoff/rector-distribution/tree/738f6958baefc862f97d9ccd217af6fab79353fd/plugins/image)
+[Package source](./src) · [Integration tests](https://github.com/Shelamkoff/editor/tree/master/docs/tests/integration)
 
 [MIT license](LICENSE)
