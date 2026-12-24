@@ -8,6 +8,7 @@ export function createMediaDropzone(options) {
   const { ownerDocument: document, prefix, signal } = options
   const root = document.createElement('div')
   root.className = prefix + '__select'
+  root.setAttribute('data-oe-clipboard-ignore', '')
   if (options.readOnly) { root.textContent = options.emptyText; return root }
   const icon = document.createElement('div')
   icon.className = prefix + '__select-icon'

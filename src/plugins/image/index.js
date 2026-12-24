@@ -315,6 +315,7 @@ export function createImagePlugin(config={}){
           })
           const emptyReadonly=document.createElement('div')
           emptyReadonly.className=CSS.select
+          emptyReadonly.setAttribute('data-oe-clipboard-ignore','')
           emptyReadonly.textContent=runtimeContext.t('emptyReadonly','No image')
 
           const controls=document.createElement('div')
