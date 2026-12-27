@@ -9,37 +9,44 @@
 export function createTextSelectionSlice(schema, retainUnselectedFields = false) {
   return Object.freeze({
     slice(data, start, end, context) {
-      const fields = []
-      schema.mapRichText(data, (html, key) => { fields.push({ html, key }); return html })
-      const first = fields.findIndex(field => field.key === start.fieldKey)
-      const last = fields.findIndex(field => field.key === end.fieldKey)
-      if (first < 0 || last < first) return null
+      const keys = []
+      const positions = new Map()
+      schema.mapRichText(data, (html, key) => {
+        positions.set(key, keys.length)
+        keys.push(key)
+        return html
+      })
+      const first = positions.get(start.fieldKey)
+      const last = positions.get(end.fieldKey)
+      if (first === undefined || last === undefined || last < first) return null
       const slices = new Map()
       for (let index = first; index <= last; index++) {
-        const field = fields[index]
-        const result = context.sliceField(field.key, {
+        const key = keys[index]
+        const result = context.sliceField(key, {
           start: index === first ? start.offset : 0,
           end: index === last ? end.offset : Number.MAX_SAFE_INTEGER,
         })
         if (!result) return null
-        slices.set(field.key, result)
+        slices.set(key, result)
       }
-      const firstSlice = slices.get(fields[first].key)
-      const lastSlice = slices.get(fields[last].key)
+      const firstSlice = slices.get(keys[first])
+      const lastSlice = slices.get(keys[last])
       // Range extraction can return empty format wrappers at a field edge.
       // Use logical offsets to decide whether that edge has a residual.
       const startsInsideField = start.offset > 0
       const endsInsideField = lastSlice.length === undefined || end.offset < lastSlice.length
       let hasBefore = retainUnselectedFields && first > 0
-      let hasAfter = retainUnselectedFields && last < fields.length - 1
+      let hasAfter = retainUnselectedFields && last < keys.length - 1
       const before = schema.mapRichText(data, (html, key) => {
-        const index = fields.findIndex(field => field.key === key)
+        const index = positions.get(key)
+        if (index === undefined) return ''
         const text = index < first ? html : index === first && startsInsideField ? firstSlice.before : ''
         hasBefore ||= !!text
         return text
       })
       const after = schema.mapRichText(data, (html, key) => {
-        const index = fields.findIndex(field => field.key === key)
+        const index = positions.get(key)
+        if (index === undefined) return ''
         const text = index > last ? html : index === last && endsInsideField ? lastSlice.after : ''
         hasAfter ||= !!text
         return text
