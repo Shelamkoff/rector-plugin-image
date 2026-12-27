@@ -1,6 +1,6 @@
 {
   "name": "@shelamkoff/rector-plugin-image",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "type": "module",
   "license": "MIT",
   "files": [
@@ -32,10 +32,10 @@
     "./styles.css": "./src/styles/plugins/image.css"
   },
   "dependencies": {
-    "@shelamkoff/rector-model": "2.0.1"
+    "@shelamkoff/rector-model": "2.0.2"
   },
   "devDependencies": {
-    "@shelamkoff/rector-core": "2.0.1",
+    "@shelamkoff/rector-core": "2.0.2",
     "jsdom": "27.4.0"
   },
   "scripts": {
