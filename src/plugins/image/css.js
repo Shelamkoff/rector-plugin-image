@@ -1,47 +1,28 @@
 /** CSS class names used by the Image plugin DOM. */
-export const CSS = {
-  wrapper: 'oe-image',
-  loading: 'oe-image--loading',
-  filled: 'oe-image--filled',
-  select: 'oe-image__select',
-  selectIcon: 'oe-image__select-icon',
-  selectText: 'oe-image__select-text',
-  selectLink: 'oe-image__select-link',
-  selectActions: 'oe-image__select-actions',
-  selectAction: 'oe-image__select-action',
-  dropzoneActive: 'oe-image__select--dragover',
-  actionsView: 'oe-image__actions-view',
-  actionChevron: 'oe-image__action-chevron',
-  imageContainer: 'oe-image__image-container',
-  image: 'oe-image__image',
-  caption: 'oe-image__caption',
-  withBorder: 'oe-image--with-border',
-  expanded: 'oe-image--expanded',
-  withBackground: 'oe-image--with-bg',
-  actions: 'oe-image__actions',
-  actionBtn: 'oe-image__action-btn',
-  actionBtnDanger: 'oe-image__action-btn--danger',
-  actionsSep: 'oe-image__actions-sep',
-  dropdown: 'oe-image__dropdown',
-  dropdownOpen: 'oe-image__dropdown--open',
-  dropdownPanel: 'oe-image__dropdown-panel',
-  styleForm: 'oe-image__style-form',
-  styleGroup: 'oe-image__style-group',
-  styleGroupTitle: 'oe-image__style-group-title',
-  styleRow: 'oe-image__style-row',
-  styleLabel: 'oe-image__style-label',
-  styleInput: 'oe-image__style-input',
-  customSelect: 'oe-image__custom-select',
-  customSelectOpen: 'oe-image__custom-select--open',
-  customSelectTrigger: 'oe-image__custom-select-trigger',
-  customSelectArrow: 'oe-image__custom-select-arrow',
-  customSelectOptions: 'oe-image__custom-select-options',
-  customSelectOption: 'oe-image__custom-select-option',
-  customSelectOptionSelected: 'oe-image__custom-select-option--selected',
-  customSelectCheck: 'oe-image__custom-select-check',
-  styleColor: 'oe-image__style-color',
-  switchRow: 'oe-image__switch-row',
-  switchLabel: 'oe-image__switch-label',
-  switch: 'oe-image__switch',
-  switchActive: 'oe-image__switch--active',
-}
+export const wrapper = 'oe-image'
+export const loading = 'oe-image--loading'
+export const filled = 'oe-image--filled'
+export const select = 'oe-image__select'
+export const actionsView = 'oe-image__actions-view'
+export const imageContainer = 'oe-image__image-container'
+export const image = 'oe-image__image'
+export const caption = 'oe-image__caption'
+export const withBorder = 'oe-image--with-border'
+export const expanded = 'oe-image--expanded'
+export const withBackground = 'oe-image--with-bg'
+export const actions = 'oe-image__actions'
+export const actionBtn = 'oe-image__action-btn'
+export const actionBtnDanger = 'oe-image__action-btn--danger'
+export const dropdown = 'oe-image__dropdown'
+export const dropdownOpen = 'oe-image__dropdown--open'
+export const dropdownPanel = 'oe-image__dropdown-panel'
+export const styleForm = 'oe-image__style-form'
+export const styleGroup = 'oe-image__style-group'
+export const styleGroupTitle = 'oe-image__style-group-title'
+export const styleRow = 'oe-image__style-row'
+export const styleLabel = 'oe-image__style-label'
+export const styleInput = 'oe-image__style-input'
+export const styleColor = 'oe-image__style-color'
+export const switchRow = 'oe-image__switch-row'
+export const switchControl = 'oe-image__switch'
+export const switchActive = 'oe-image__switch--active'

@@ -1,31 +1,35 @@
 // @ts-check
-import { mediaLabel } from '../../shared/mediaLabel.js'
+import { tryBeginTask } from '@shelamkoff/rector-model/plugins/shared/tryBeginTask.js'
+import { applyImageStyles } from '@shelamkoff/rector-model/shared/imageStyles.js'
+import { reportWarning } from '@shelamkoff/rector-model/shared/invokeObserver.js'
+import { mediaLabel } from '@shelamkoff/rector-model/shared/mediaLabel.js'
 import { escapeHtml } from '@shelamkoff/rector-model/shared/sanitize/escapeHtml.js'
-import { snapshotConfigRecords } from '../shared/configRecords.js'
+import { sourcePluginOptions } from '@shelamkoff/rector-model/plugins/shared/configRecords.js'
 import { setSanitizedHtml, setSafeUrlAttribute } from '@shelamkoff/rector-model/plugin-kit/index.js'
 import { insertTrustedHtml, setTrustedHtml } from '@shelamkoff/rector-model/shared/sanitize/sanitizeHtml.js'
 import { imageDataSchema } from '@shelamkoff/rector-model/shared/blockSchemas/image.js'
 import { isRichTextEmpty } from '@shelamkoff/rector-model/shared/richTextEmpty.js'
-import { retainControlFocus } from '../shared/retainControlFocus.js'
+import { retainControlFocus } from '@shelamkoff/rector-model/plugins/shared/retainControlFocus.js'
 import { acceptsTextPayload, richTextFromPayload } from '@shelamkoff/rector-model/plugins/shared/textConversion.js'
-import { createTextSelectionSlice } from '../shared/textSelectionSlice.js'
-import { createTextClipboardSlice } from '../shared/textClipboardSlice.js'
+import { createTextSelectionSlice } from '@shelamkoff/rector-model/plugins/shared/textSelectionSlice.js'
+import { createTextClipboardSlice } from '@shelamkoff/rector-model/plugins/shared/textClipboardSlice.js'
 import { sanitizeMediaUrl } from '@shelamkoff/rector-model/shared/sanitize/sanitizeUrl.js'
-import { closeFileInputs, isSupportedImageFile, triggerFileInput } from '../shared/fileInput.js'
-import { closeSourceEditor, openSourceEditor, preloadSourceEditor } from '../shared/sourceEditor.js'
+import { closeFileInputs, isSupportedImageFile, triggerFileInput } from '@shelamkoff/rector-model/plugins/shared/fileInput.js'
+import { closeSourceEditor, openImageUrlEditor, preloadSourceEditor } from '@shelamkoff/rector-model/plugins/shared/sourceEditor.js'
 import { uploadImageFile } from './remoteUpload.js'
-import { CSS } from './css.js'
+import * as CSS from './css.js'
 import { ICON, ICON_SELECT, ICON_SETTINGS, ICON_REPLACE, ICON_TRASH, ICON_UPLOAD, ICON_URL, ICON_BACK, ICON_CHEVRON_RIGHT } from './icons.js'
-import { createMediaDropzone } from '../shared/mediaDropzone.js'
-import { createPluginLayer } from '../shared/layer.js'
-import { createPluginPanelPositioner } from '../shared/positionPluginPanel.js'
+import { createMediaDropzone } from '@shelamkoff/rector-model/plugins/shared/mediaDropzone.js'
+import { bindSettingsDropdown } from '@shelamkoff/rector-model/plugins/shared/settingsDropdown.js'
 
-/** @import { BlockPluginRuntime, BlockPluginRuntimeContext, ConversionCapability, DataTask, EmptyCapability, PasteCapability, SettingsPanelContext } from '@shelamkoff/rector-model/plugin-kit/types' */
+/** @import { BlockInstanceContext, BlockInstance, BlockPluginRuntime, BlockPluginRuntimeContext, ConversionCapability, DataTask, EmptyCapability, PasteCapability } from '@shelamkoff/rector-model/plugin-kit/types' */
 /** @import { ImageData as ImageBlockData } from '@shelamkoff/rector-model/shared/blockDataTypes.js' */
 
 const editorStyles=new URL('./image.css?no-inline', import.meta.url).href
 const sourceEditorStyles=new URL('../shared/sourceEditor.css?no-inline', import.meta.url).href
 
+/** @typedef {Required<ImageBlockData>} ImageRecord */
+/** @typedef {{uploadFile?: ImageUpload, actions: readonly { label:string, icon?:string, handler:ImageSourceHandler }[]}} ImageSources */
 /** @typedef {{url:string,alt?:string}} ImageSourceResult */
 /** @typedef {(file:File,context:{signal:AbortSignal})=>Promise<ImageSourceResult>} ImageUpload */
 /** @typedef {(context:{signal:AbortSignal})=>Promise<ImageSourceResult|null>} ImageSourceHandler */
@@ -48,17 +52,25 @@ async function resolveImageFile(uploadFile,file,onResolve,signal,ownerDocument){
 }
 
 
-/** @param {string} key @param {string} fallback */
-function imageLabel(key,fallback){return Object.freeze({key,fallback})}
+/** @param {Document} document @param {string} className */
+function imagePart(document, className) {
+  const part = document.createElement('div')
+  part.className = className
+  return part
+}
 
-/** @param {SettingsPanelContext<Required<ImageBlockData>>} context
+/**
+ * @param {BlockInstanceContext<ImageRecord>} context
+ * @param {BlockPluginRuntimeContext} runtimeContext
+ * @param {ImageRecord} data
  * @param {AbortSignal} signal
  * @param {HTMLElement} focusOwner
  */
-function renderImageSettings(context,signal,focusOwner){
-  const document=context.ownerDocument
-  const root=document.createElement('div')
-  root.className='oe-image__style-form'
+function renderImageSettings(context, runtimeContext, data, signal, focusOwner) {
+  const document = context.ownerDocument
+  /** @param {string} key @param {string} fallback */
+  const text = (key, fallback) => runtimeContext.t(key, fallback)
+  const root = imagePart(document, CSS.styleForm)
   // The same form is regenerated during both settings changes and block
   // projection. Old inputs may no longer authorize canonical mutations.
   const AbortControllerCtor=document.defaultView?.AbortController??AbortController
@@ -74,7 +86,7 @@ function renderImageSettings(context,signal,focusOwner){
   /** @param {string} label @param {HTMLElement} control */
   const row=(label,control)=>{
     const wrapper=document.createElement('label')
-    wrapper.className='oe-image__style-label'
+    wrapper.className=CSS.styleLabel
     const text=document.createElement('span')
     text.textContent=label
     wrapper.append(text,control)
@@ -82,15 +94,12 @@ function renderImageSettings(context,signal,focusOwner){
   }
   /** @param {string} title @param {HTMLElement[][]} rows */
   const group=(title,rows)=>{
-    const element=document.createElement('div')
-    element.className='oe-image__style-group'
-    const heading=document.createElement('div')
-    heading.className='oe-image__style-group-title'
+    const element = imagePart(document, CSS.styleGroup)
+    const heading = imagePart(document, CSS.styleGroupTitle)
     heading.textContent=title
     element.appendChild(heading)
     for(const fields of rows){
-      const line=document.createElement('div')
-      line.className='oe-image__style-row'
+      const line = imagePart(document, CSS.styleRow)
       line.append(...fields)
       element.appendChild(line)
     }
@@ -101,84 +110,59 @@ function renderImageSettings(context,signal,focusOwner){
     element.addEventListener('change',()=>retainControlFocus(focusOwner,onChange,element),
       {signal:fieldsController?.signal})
   }
-  /** @typedef {{type?:string, placeholder?:string, disabled?:boolean}} StyleInputOptions */
-  /**
-   * @param {string} value
-   * @param {(value: string, element: HTMLInputElement) => void} onChange
-   * @param {StyleInputOptions} [options]
-   */
-  const input=(value,onChange,{type='text',placeholder='',disabled=false}={})=>{
-    const element=document.createElement('input')
-    element.type=type
-    element.disabled=disabled
-    element.className=type==='color'?'oe-image__style-color':'oe-image__style-input'
-    element.value=value??''
-    if(placeholder)element.placeholder=placeholder
-    listenChange(element,()=>onChange(element.value,element))
+  /** @param {string} key @param {HTMLInputElement | HTMLSelectElement} element */
+  const bindStyle = (key, element) => {
+    listenChange(element, () => {
+      const value = element.value.trim()
+      commit(current => {
+        const styles = { ...current.styles }
+        if (value) styles[key] = value
+        else delete styles[key]
+        return { ...current, styles }
+      })
+    })
     return element
   }
-  /**
-   * @param {string} value
-   * @param {readonly string[]} values
-   * @param {(value: string) => void} onChange
-   */
-  const select=(value,values,onChange)=>{
-    const element=document.createElement('select')
-    element.className='oe-image__style-input'
-    for(const item of values){
-      const option=document.createElement('option')
-      option.value=item
-      option.textContent=context.t(imageLabel('value.'+(item||'none'),item||'None'))
-      option.selected=item===value
-      element.appendChild(option)
-    }
-    listenChange(element,()=>onChange(element.value))
-    return element
-  }
-  /** @param {boolean} checked @param {(checked: boolean) => void} onChange */
-  const checkbox=(checked,onChange)=>{
-    const element=document.createElement('input')
-    element.type='checkbox'
-    element.checked=checked
-    element.className='oe-switch oe-image__switch'+(checked?' oe-image__switch--active':'')
-    listenChange(element,()=>onChange(element.checked))
-    return element
-  }
-  /** @param {string} key @param {string} value */
-  const updateStyle=(key,value)=>commit(current=>{
-    const styles={...current.styles}
-    if(String(value).trim())styles[key]=String(value).trim()
-    else delete styles[key]
-    return {...current,styles}
-  })
 
-  const render=()=>{
+  const render = () => {
     fieldsController?.abort()
-    if(signal.aborted)return
-    fieldsController=new AbortControllerCtor()
-    const data=context.getData()
-    const styles=data.styles??{}
+    if (signal.aborted) return
+    fieldsController = new AbortControllerCtor()
+    const styles = data.styles ?? {}
     root.replaceChildren()
 
-    /** @param {string} key @param {string} fallback */
-    const text=(key,fallback)=>context.t(imageLabel(key,fallback))
     /**
      * @param {'expanded' | 'withBackground' | 'withBorder'} key
      * @param {string} label
      * @param {string} fallback
      */
-    const toggle=(key,label,fallback)=>row(text(label,fallback),checkbox(data[key]===true,
-      value=>commit(current=>({...current,[key]:value}))))
+    const toggle = (key, label, fallback) => {
+      const title = text(label, fallback)
+      const element = document.createElement('input')
+      element.type = 'checkbox'
+      element.checked = data[key] === true
+      element.className = 'oe-switch ' + CSS.switchControl + (element.checked ? ' ' + CSS.switchActive : '')
+      listenChange(element, () => {
+        const value = element.checked
+        commit(current => ({ ...current, [key]: value }))
+      })
+      return row(title, element)
+    }
     /**
      * @param {string} key
      * @param {string} label
      * @param {string} fallback
-     * @param {StyleInputOptions} [options]
+     * @param {{type?:string, disabled?:boolean}} [options]
      */
-    const styleInput=(key,label,fallback,options)=>{
-      const current=styles[key]??''
-      const value=options?.type==='color'?(current||'#000000'):current
-      return row(text(label,fallback),input(value,next=>updateStyle(key,next),options))
+    const styleInput = (key, label, fallback, { type = 'text', disabled = false } = {}) => {
+      const value = styles[key] ?? ''
+      const title = text(label, fallback)
+      const element = document.createElement('input')
+      element.type = type
+      element.disabled = disabled
+      element.className = type === 'color' ? CSS.styleColor : CSS.styleInput
+      element.value = type === 'color' ? value || '#000000' : value
+      return row(title, bindStyle(key, element))
     }
     /**
      * @param {string} key
@@ -186,13 +170,23 @@ function renderImageSettings(context,signal,focusOwner){
      * @param {string} fallback
      * @param {readonly string[]} values
      */
-    const styleSelect=(key,label,fallback,values)=>row(text(label,fallback),
-      select(styles[key]??'',values,value=>updateStyle(key,value)))
+    const styleSelect = (key, label, fallback, values) => {
+      const title = text(label, fallback)
+      const element = document.createElement('select')
+      element.className = CSS.styleInput
+      for (const item of values) {
+        const option = document.createElement('option')
+        option.value = item
+        option.textContent = text('value.' + (item || 'none'), item || 'None')
+        option.selected = item === (styles[key] ?? '')
+        element.appendChild(option)
+      }
+      return row(title, bindStyle(key, element))
+    }
     const widthOptions={disabled:data.expanded===true}
     const colorOptions={type:'color'}
 
-    const toggles=document.createElement('div')
-    toggles.className='oe-image__switch-row'
+    const toggles = imagePart(document, CSS.switchRow)
     toggles.append(
       toggle('expanded','expand','Expanded'),
       toggle('withBackground','background','Background'),
@@ -228,14 +222,7 @@ function renderImageSettings(context,signal,focusOwner){
  */
 export function createImagePlugin(config={}){
   if(!config||typeof config!=='object'||Array.isArray(config))throw new TypeError('Image configuration must be an object')
-  const captured = { ...config }
-  const snapshot = Object.freeze({
-    ...captured,
-    actions:snapshotConfigRecords(captured.actions, 'actions'),
-  })
-  const styles=[]
-  if(snapshot.injectStyles!==false)styles.push(editorStyles,sourceEditorStyles)
-  if(snapshot.css)styles.push(snapshot.css)
+  const { snapshot, styles } = sourcePluginOptions(config, [editorStyles, sourceEditorStyles])
 
   const capabilities=Object.freeze({
     selectionSlice:createTextSelectionSlice(imageDataSchema),
@@ -283,7 +270,7 @@ export function createImagePlugin(config={}){
     type:'image',
     label:Object.freeze({key:'title',fallback:'Image'}),
     icon:ICON,
-    styles:Object.freeze(styles),
+    styles,
     schema:imageDataSchema,
     capabilities,
     /**
@@ -295,337 +282,330 @@ export function createImagePlugin(config={}){
       return {
         create(initial,context){
           if(destroyed)throw new Error('Image runtime is destroyed')
-          const document=context.ownerDocument
-          const wrapper=document.createElement('div')
-          wrapper.className=CSS.wrapper
-          wrapper.contentEditable='false'
-          wrapper.tabIndex=-1
-
-          const image=document.createElement('img')
-          image.className=CSS.image
-          const caption=document.createElement('div')
-          caption.className=CSS.caption
-          caption.dataset.placeholder=runtimeContext.t('caption','Caption')
-
-          const empty=createMediaDropzone({ownerDocument:document,prefix:'oe-image',icon:ICON_SELECT,
-            uploadText:runtimeContext.t('dropzoneUpload','Upload'),afterText:runtimeContext.t('dropzoneText','an image from your device or drag and drop it here'),
-            urlPrefix:runtimeContext.t('dropzoneUrlPrefix','or'),emptyText:runtimeContext.t('emptyReadonly','No image'),readOnly:false,signal:context.signal,
-            onUpload:()=>chooseFile(),inlineActions:[{label:runtimeContext.t('dropzoneUrl','Insert by URL'),onSelect:()=>openUrl()}],
-            actions:snapshot.actions.map(action=>({...action,onSelect:()=>void runCustomAction(action)})),
-          })
-          const emptyReadonly=document.createElement('div')
-          emptyReadonly.className=CSS.select
-          emptyReadonly.setAttribute('data-oe-clipboard-ignore','')
-          emptyReadonly.textContent=runtimeContext.t('emptyReadonly','No image')
-
-          const controls=document.createElement('div')
-          controls.className=CSS.actions+' oe-plugin-controls'
-          const mainView=document.createElement('div')
-          mainView.className=CSS.actionsView
-          const sourceView=document.createElement('div')
-          sourceView.className=CSS.actionsView
-          sourceView.hidden=true
-          /** @param {string} label @param {string} icon */
-          const action=(label,icon)=>{
-            const button=document.createElement('button')
-            button.type='button';button.className=CSS.actionBtn+' oe-plugin-action'
-            setTrustedHtml(button,icon);button.append(document.createTextNode(label))
-            button.addEventListener('mousedown',event=>event.preventDefault(),{signal:context.signal})
-            return button
-          }
-          const dropdown=document.createElement('div')
-          dropdown.className=CSS.dropdown
-          const settings=action(runtimeContext.t('settings','Settings'),ICON_SETTINGS)
-          settings.setAttribute('aria-haspopup','true');settings.setAttribute('aria-expanded','false')
-          const panel=document.createElement('div')
-          panel.className=CSS.dropdownPanel
-          panel.setAttribute('role','group');panel.setAttribute('aria-label',runtimeContext.t('settings','Settings'))
-          dropdown.append(settings,panel)
-          const layer=createPluginLayer(wrapper,context.signal)
-          const positioner=createPluginPanelPositioner(panel,dropdown,{signal:context.signal})
-          const closeSettings=()=>{dropdown.classList.remove(CSS.dropdownOpen);settings.setAttribute('aria-expanded','false');layer.close();positioner.close()}
-          settings.addEventListener('click',()=>{
-            if(settings.getAttribute('aria-expanded')==='true'){closeSettings();return}
-            layer.open();dropdown.classList.add(CSS.dropdownOpen);settings.setAttribute('aria-expanded','true')
-            positioner.open()
-            settings.focus({preventScroll:true})
-          },{signal:context.signal})
-          document.addEventListener('click',event=>{if(!dropdown.contains(/** @type {Node | null} */ (event.target)))closeSettings()},{signal:context.signal})
-          dropdown.addEventListener('keydown',event=>{
-            if(event.key!=='Escape'||event.isComposing||event.keyCode===229)return
-            event.preventDefault();event.stopPropagation();closeSettings();settings.focus()
-          },{signal:context.signal})
-          const replace=document.createElement('button')
-          replace.type='button'
-          replace.className=CSS.actionBtn+' oe-plugin-action'
-          setTrustedHtml(replace,ICON_REPLACE)
-          replace.append(document.createTextNode(runtimeContext.t('replace','Replace')))
-          insertTrustedHtml(replace,'beforeend',ICON_CHEVRON_RIGHT)
-          const back=action(runtimeContext.t('back','Back'),ICON_BACK)
-          const upload=action(runtimeContext.t('upload','Upload'),ICON_UPLOAD)
-          const urlButton=action(runtimeContext.t('url','URL'),ICON_URL)
-          const remove=document.createElement('button')
-          remove.type='button'
-          remove.className=CSS.actionBtn+' oe-plugin-action oe-plugin-action--danger '+CSS.actionBtnDanger
-          remove.setAttribute('aria-label',runtimeContext.t('delete','Delete'))
-          setTrustedHtml(remove,ICON_TRASH)
-          mainView.append(dropdown,replace,remove)
-          sourceView.append(back,upload)
-          controls.append(mainView,sourceView)
-
-          const customActionButtons=[]
-          for(const action of snapshot.actions){
-            const filledButton=document.createElement('button')
-            filledButton.type='button'
-            filledButton.className=CSS.actionBtn+' oe-plugin-action'
-            if(action.icon)insertTrustedHtml(filledButton,'afterbegin',action.icon)
-            filledButton.append(document.createTextNode(action.label))
-            sourceView.appendChild(filledButton)
-            customActionButtons.push({action,filledButton})
-          }
-          sourceView.append(urlButton)
-
-          const container=document.createElement('div')
-          container.className=CSS.imageContainer
-          container.append(image,caption)
-          wrapper.append(empty,emptyReadonly,container,controls)
-
-          let data={
-            ...initial,
-            file:{...initial.file},
-            styles:{...initial.styles},
-          }
-          let readOnly=context.isReadOnly()
-          let dead=false
-          /** @typedef {DataTask<Required<ImageBlockData>>} ImageTask */
-          /** @type {ImageTask | null} */
-          let currentTask=null
-          /** @type {AbortController | null} */
-          let settingsController=null
-          context.signal.addEventListener('abort',()=>settingsController?.abort(),{once:true})
-
-          const ownsCaptionImage=()=>!dead&&!context.signal.aborted&&caption.parentNode===container
-            &&image.parentNode===container&&container.parentNode===wrapper
-          const updateAlternativeText=()=>{
-            if(!ownsCaptionImage())return
-            const alt=mediaLabel(caption).trim()
-            if(ownsCaptionImage())image.alt=alt
-          }
-          const applyStyles=()=>{
-            wrapper.classList.toggle(CSS.withBorder,data.withBorder)
-            wrapper.classList.toggle(CSS.expanded,data.expanded)
-            wrapper.classList.toggle(CSS.withBackground,data.withBackground)
-            image.style.cssText=''
-            container.style.cssText=''
-            const styles=data.styles??{}
-            for(const key of /** @type {const} */ (['objectFit','objectPosition','height','maxHeight','minHeight'])){
-              if(styles[key])image.style[key]=styles[key]
-            }
-            if(!data.expanded){
-              for(const key of /** @type {const} */ (['width','maxWidth','minWidth']))if(styles[key])image.style[key]=styles[key]
-            }
-            if(styles.borderStyle&&styles.borderStyle!=='none'){
-              image.style.borderStyle=styles.borderStyle
-              image.style.borderWidth=styles.borderWidth||'1px'
-              image.style.borderColor=styles.borderColor||'#2e2e35'
-            }
-            if(styles.borderRadius)image.style.borderRadius=styles.borderRadius
-            if(data.withBackground&&styles.backgroundColor)container.style.backgroundColor=styles.backgroundColor
-          }
-          /**
-           * @param {Readonly<Required<ImageBlockData>>} next
-           * @param {Readonly<Required<ImageBlockData>>} [previousCanonical]
-           */
-          const project=(next,previousCanonical)=>{
-            if(currentTask&&data.file.url!==next.file.url)cancelSource()
-            settingsController?.abort()
-            const SettingsAbortController=document.defaultView?.AbortController??AbortController
-            settingsController=new SettingsAbortController()
-            data={...next,file:{...next.file},styles:{...next.styles}}
-            const hasImage=!!data.file.url
-            wrapper.classList.toggle(CSS.filled,hasImage)
-            empty.hidden=hasImage||readOnly
-            emptyReadonly.hidden=hasImage||!readOnly
-            container.hidden=!hasImage
-            controls.hidden=readOnly||!hasImage
-            controls.inert=readOnly
-            if(readOnly||!hasImage){closeSettings();mainView.hidden=false;sourceView.hidden=true}
-            panel.replaceChildren(renderImageSettings({ownerDocument:document,getData:()=>data,
-              t:label=>runtimeContext.t(label.key,label.fallback),
-              updateData:producer=>context.updateData(producer),
-            },settingsController.signal,wrapper))
-            if(hasImage)setSafeUrlAttribute(image,'src',data.file.url,'media')
-            else image.removeAttribute('src')
-            if(previousCanonical?.caption!==data.caption&&caption.innerHTML!==data.caption){
-              if(data.caption)setSanitizedHtml(caption,data.caption)
-              else caption.textContent=''
-            }
-            caption.contentEditable=!readOnly&&hasImage?'true':'false'
-            updateAlternativeText()
-            applyStyles()
-          }
-          /** @type {typeof context.updateData} */
-          const updateData=producer=>{
-            retainControlFocus(wrapper,()=>context.updateData(producer))
-          }
-          const cancelSource=()=>{
-            const task=currentTask
-            // Retire presentation ownership before abort callbacks can start
-            // a successor request. A retired promise may settle much later.
-            currentTask=null
-            wrapper.classList.remove(CSS.loading)
-            task?.cancel()
-          }
-          const beginTask=()=>{
-            if(context.isReadOnly())return null
-            const previous=currentTask
-            const task=context.beginTask()
-            currentTask=task
-            // Canceling the preceding request may synchronously start a newer
-            // one through an application's abort listener.
-            previous?.cancel()
-            if(currentTask!==task||task.signal.aborted)return null
-            wrapper.classList.add(CSS.loading)
-            return task
-          }
-          /** @param {ImageTask} task */
-          const finishTask=task=>{
-            if(currentTask===task)cancelSource()
-            else task.cancel()
-          }
-          /** @param {ImageTask} task @param {ImageSourceResult | null} result */
-          const finishSource=(task,result)=>{
-            if(dead||readOnly||task.signal.aborted||currentTask!==task)return false
-            const url=sanitizeMediaUrl(result?.url??'')
-            if(!url||task.signal.aborted||currentTask!==task)return false
-            const alt=context.getData().caption?undefined:result?.alt
-            const sourceCaption=typeof alt==='string'?escapeHtml(alt):''
-            return retainControlFocus(wrapper,()=>{
-              // The accepted file will project synchronously. Its own URL
-              // change must not cancel this successful task.
-              if(dead||readOnly||task.signal.aborted||currentTask!==task)return false
-              currentTask=null
-              wrapper.classList.remove(CSS.loading)
-              return task.commit(current=>({
-                ...current,
-                file:{url},
-                caption:current.caption||sourceCaption,
-              }))
-            })
-          }
-          /** @param {typeof snapshot.actions[number]} action */
-          const runCustomAction=async action=>{
-            if(readOnly||dead)return
-            const task=beginTask()
-            if(!task)return
-            try{
-              const result=await action.handler({signal:task.signal})
-              finishSource(task,result)
-            }catch(error){
-              if(!task.signal.aborted)console.warn('[Image] Source action failed',error)
-            }finally{
-              finishTask(task)
-            }
-          }
-          /** @param {File} file */
-          const uploadFile=async file=>{
-            if(readOnly||!isSupportedImageFile(file))return
-            const task=beginTask()
-            if(!task)return
-            try{
-              await resolveImageFile(snapshot.uploadFile,file,result=>finishSource(task,result),task.signal,document)
-            }finally{
-              finishTask(task)
-            }
-          }
-          const chooseFile=()=>{
-            if(readOnly)return
-            triggerFileInput({
-              ownerDocument:document,
-              accept:'image/*',
-              signal:context.signal,
-              onFiles:files=>{if(files[0])void uploadFile(files[0])},
-            })
-          }
-          const openUrl=()=>{
-            if(readOnly)return
-            openSourceEditor({
-              wrapper,
-              signal:context.signal,
-              kind:'url',
-              title:runtimeContext.t('urlEditorTitle','Insert image by URL'),
-              label:runtimeContext.t('urlEditorLabel','Image URL'),
-              placeholder:'https://',
-                submitText:runtimeContext.t('sourceSubmit','Insert'),
-                cancelText:runtimeContext.t('sourceCancel','Cancel'),
-              invalidText:runtimeContext.t('invalidUrl','Invalid image URL'),
-              normalize:sanitizeMediaUrl,
-              onSubmit:url=>{
-                cancelSource()
-                updateData(current=>({...current,file:{url}}))
-              },
-            })
-          }
-
-          const restoreSource=()=>{sourceView.hidden=true;mainView.hidden=false}
-          replace.addEventListener('mousedown',event=>event.preventDefault(),{signal:context.signal})
-          replace.addEventListener('click',()=>{closeSettings();mainView.hidden=true;sourceView.hidden=false},{signal:context.signal})
-          back.addEventListener('click',restoreSource,{signal:context.signal})
-          upload.addEventListener('click',()=>{chooseFile();restoreSource()},{signal:context.signal})
-          urlButton.addEventListener('click',()=>{openUrl();restoreSource()},{signal:context.signal})
-          remove.addEventListener('click',()=>{
-            if(readOnly)return
-            cancelSource()
-            updateData(()=>imageDataSchema.createDefault())
-          },{signal:context.signal})
-          for(const {action,filledButton} of customActionButtons){
-            filledButton.addEventListener('click',()=>{void runCustomAction(action);restoreSource()},{signal:context.signal})
-          }
-          wrapper.addEventListener('dragover',event=>{
-            if(readOnly||!event.dataTransfer?.types.includes('Files'))return
-            event.preventDefault()
-            event.dataTransfer.dropEffect='copy'
-          },{signal:context.signal})
-          wrapper.addEventListener('drop',event=>{
-            const file=[...(event.dataTransfer?.files??[])].find(isSupportedImageFile)
-            if(readOnly||!file)return
-            event.preventDefault();event.stopPropagation()
-            void uploadFile(file)
-          },{signal:context.signal})
-          preloadSourceEditor(wrapper,context.signal,['url'])
-          project(data)
-
-          return {
-            element:wrapper,
-            read:()=>({...data,file:{...data.file},styles:{...data.styles},caption:caption.innerHTML.trim()}),
-            update(next,previousCanonical){if(!dead)project(next,previousCanonical)},
-            editableFields:()=>data.file.url?Object.freeze([Object.freeze({key:'caption',element:caption,mode:/** @type {'rich-text'} */('rich-text')})]):Object.freeze([]),
-            afterProjection(field){
-              if(field.key!=='caption'||field.element!==caption||field.mode!=='rich-text')return
-              updateAlternativeText()
-            },
-            setReadOnly(value){
-              readOnly=value
-              if(readOnly){
-                closeFileInputs(context.signal)
-                closeSourceEditor(wrapper)
-                cancelSource()
-              }
-              // Native source input can commit a newer caption without an
-              // instance.update() while the browser caret remains mounted.
-              const canonical=context.getData()
-              project(canonical,canonical)
-            },
-            focus(){if(!dead&&!readOnly)(data.file.url?caption:empty.querySelector('button'))?.focus()},
-            destroy(){
-              dead=true
-              settingsController?.abort()
-              cancelSource()
-            },
-          }
+          return createImageBlock(initial,context,runtimeContext,snapshot)
         },
         destroy(){destroyed=true},
       }
     },
   })
+}
+
+/** @param {Readonly<ImageRecord>} data */
+function copyImage(data){
+  return {...data,file:{...data.file},styles:{...data.styles}}
+}
+
+/**
+ * @param {Readonly<ImageRecord>} initial
+ * @param {BlockInstanceContext<ImageRecord>} context
+ * @param {BlockPluginRuntimeContext} runtimeContext
+ * @param {ImageSources} snapshot
+ * @returns {BlockInstance<ImageRecord>}
+ */
+function createImageBlock(initial,context,runtimeContext,snapshot){
+  const document=context.ownerDocument
+  const wrapper = imagePart(document, CSS.wrapper)
+  wrapper.contentEditable='false'
+  wrapper.tabIndex=-1
+
+  let dead = false
+  const sources = createImageSources(wrapper, context, runtimeContext, snapshot, () => readOnly || context.isReadOnly(), () => dead)
+  const { image, caption, container, empty, panel, show } = createImageView(wrapper, context.signal, runtimeContext, sources)
+  let data = copyImage(initial)
+  let readOnly = context.isReadOnly()
+  /** @type {AbortController | null} */
+  let settingsController=null
+  context.signal.addEventListener('abort',()=>settingsController?.abort(),{once:true})
+
+  const ownsCaptionImage=()=>!dead&&!context.signal.aborted&&caption.parentNode===container
+    &&image.parentNode===container&&container.parentNode===wrapper
+  const updateAlternativeText=()=>{
+    if(!ownsCaptionImage())return
+    const alt=mediaLabel(caption).trim()
+    if(ownsCaptionImage())image.alt=alt
+  }
+  /**
+   * @param {Readonly<Required<ImageBlockData>>} next
+   * @param {Readonly<Required<ImageBlockData>>} [previousCanonical]
+   */
+  const project=(next,previousCanonical)=>{
+    if(data.file.url!==next.file.url)sources.cancelSource()
+    settingsController?.abort()
+    const SettingsAbortController=document.defaultView?.AbortController??AbortController
+    settingsController=new SettingsAbortController()
+    data=copyImage(next)
+    const hasImage=!!data.file.url
+    show(hasImage,readOnly)
+    panel.replaceChildren(renderImageSettings(context, runtimeContext, data, settingsController.signal, wrapper))
+    if(hasImage)setSafeUrlAttribute(image,'src',data.file.url,'media')
+    else image.removeAttribute('src')
+    if(previousCanonical?.caption!==data.caption&&caption.innerHTML!==data.caption){
+      if(data.caption)setSanitizedHtml(caption,data.caption)
+      else caption.textContent=''
+    }
+    caption.contentEditable=!readOnly&&hasImage?'true':'false'
+    updateAlternativeText()
+    wrapper.classList.toggle(CSS.withBorder, data.withBorder)
+    wrapper.classList.toggle(CSS.expanded, data.expanded)
+    wrapper.classList.toggle(CSS.withBackground, data.withBackground)
+    image.style.cssText = ''
+    container.style.cssText = ''
+    applyImageStyles(image, container, data)
+  }
+  preloadSourceEditor(wrapper,context.signal,['url'])
+  project(data)
+
+  return {
+    element:wrapper,
+    read:()=>({...copyImage(data),caption:caption.innerHTML.trim()}),
+    update(next,previousCanonical){if(!dead)project(next,previousCanonical)},
+    editableFields:()=>data.file.url?Object.freeze([Object.freeze({key:'caption',element:caption,mode:/** @type {'rich-text'} */('rich-text')})]):Object.freeze([]),
+    afterProjection(field){
+      if(field.key!=='caption'||field.element!==caption||field.mode!=='rich-text')return
+      updateAlternativeText()
+    },
+    setReadOnly(value){
+      readOnly=value
+      if(readOnly){
+        closeFileInputs(context.signal)
+        closeSourceEditor(wrapper)
+        sources.cancelSource()
+      }
+      // Native source input can commit a newer caption without an
+      // instance.update() while the browser caret remains mounted.
+      const canonical=context.getData()
+      project(canonical,canonical)
+    },
+    focus(){if(!dead&&!readOnly)(data.file.url?caption:empty.querySelector('button'))?.focus()},
+    destroy(){
+      dead=true
+      settingsController?.abort()
+      sources.cancelSource()
+    },
+  }
+}
+
+/**
+ * @param {HTMLElement} wrapper
+ * @param {BlockInstanceContext<ImageRecord>} context
+ * @param {BlockPluginRuntimeContext} runtimeContext
+ * @param {ImageSources} snapshot
+ * @param {()=>boolean} isReadOnly
+ * @param {()=>boolean} isDead
+ */
+function createImageSources(wrapper,context,runtimeContext,snapshot,isReadOnly,isDead){
+  const document=context.ownerDocument
+  /** @typedef {DataTask<Required<ImageBlockData>>} ImageTask */
+  /** @type {ImageTask | null} */
+  let currentTask=null
+  let sourceVersion=0
+  const cancelSource=()=>{
+    const version=++sourceVersion
+    const task=currentTask
+    // Retire presentation ownership before abort callbacks can start
+    // a successor request. A retired promise may settle much later.
+    currentTask=null
+    wrapper.classList.remove(CSS.loading)
+    task?.cancel()
+    return version
+  }
+  /** @param {Parameters<typeof context.updateData>[0]} producer */
+  const replaceSource=producer=>{
+    if(isDead()||isReadOnly()||context.signal.aborted)return
+    const version=cancelSource()
+    // An abort listener can start or even finish a newer source change.
+    if(version!==sourceVersion||isDead()||isReadOnly()||context.signal.aborted)return
+    retainControlFocus(wrapper,()=>context.updateData(producer))
+  }
+  const beginTask=()=>{
+    if(context.isReadOnly())return null
+    const previous=currentTask
+    const task=tryBeginTask(context)
+    if(!task)return null
+    sourceVersion++
+    currentTask=task
+    // Canceling the preceding request may synchronously start a newer
+    // one through an application's abort listener.
+    previous?.cancel()
+    if(currentTask!==task||task.signal.aborted)return null
+    wrapper.classList.add(CSS.loading)
+    return task
+  }
+  /** @param {ImageTask} task */
+  const finishTask=task=>{
+    if(currentTask===task)cancelSource()
+    else task.cancel()
+  }
+  /** @param {ImageTask} task */
+  const ownsTask=task=>!isDead()&&!isReadOnly()&&!task.signal.aborted&&currentTask===task
+  /** @param {ImageTask} task @param {ImageSourceResult | null} result */
+  const finishSource=(task,result)=>{
+    if(!ownsTask(task))return false
+    const url=sanitizeMediaUrl(result?.url??'')
+    if(!url||task.signal.aborted||currentTask!==task)return false
+    const alt=context.getData().caption?undefined:result?.alt
+    const sourceCaption=typeof alt==='string'?escapeHtml(alt):''
+    return retainControlFocus(wrapper,()=>{
+      // The accepted file will project synchronously. Its own URL
+      // change must not cancel this successful task.
+      if(!ownsTask(task))return false
+      currentTask=null
+      wrapper.classList.remove(CSS.loading)
+      return task.commit(current=>({
+        ...current,
+        file:{url},
+        caption:current.caption||sourceCaption,
+      }))
+    })
+  }
+  /** @param {typeof snapshot.actions[number]} action */
+  const runCustomAction=async action=>{
+    if(isReadOnly()||isDead())return
+    const task=beginTask()
+    if(!task)return
+    try{
+      const result=await action.handler({signal:task.signal})
+      finishSource(task,result)
+    }catch(error){
+      if(!task.signal.aborted)reportWarning('[Image] Source action failed',error)
+    }finally{
+      finishTask(task)
+    }
+  }
+  /** @param {File} file */
+  const uploadFile=async file=>{
+    if(isReadOnly()||!isSupportedImageFile(file))return
+    const task=beginTask()
+    if(!task)return
+    try{
+      await resolveImageFile(snapshot.uploadFile,file,result=>finishSource(task,result),task.signal,document)
+    }finally{
+      finishTask(task)
+    }
+  }
+  const chooseFile=()=>{
+    if(isReadOnly())return
+    triggerFileInput({
+      ownerDocument:document,
+      accept:'image/*',
+      signal:context.signal,
+      onFiles:files=>{if(files[0])void uploadFile(files[0])},
+    })
+  }
+  const openUrl=()=>{
+    if(isReadOnly())return
+    openImageUrlEditor(wrapper, context.signal, runtimeContext, 'Invalid image URL',
+      url => replaceSource(current => ({ ...current, file: { url } })))
+  }
+
+  const remove=()=>replaceSource(()=>imageDataSchema.createDefault())
+  wrapper.addEventListener('dragover',event=>{
+    if(isReadOnly()||!event.dataTransfer?.types.includes('Files'))return
+    event.preventDefault()
+    event.dataTransfer.dropEffect='copy'
+  },{signal:context.signal})
+  wrapper.addEventListener('drop',event=>{
+    const file=[...(event.dataTransfer?.files??[])].find(isSupportedImageFile)
+    if(isReadOnly()||!file)return
+    event.preventDefault();event.stopPropagation()
+    void uploadFile(file)
+  },{signal:context.signal})
+  return {
+    actions:snapshot.actions.map(action=>({...action,onSelect:()=>void runCustomAction(action)})),
+    chooseFile,openUrl,remove,cancelSource,
+  }
+}
+
+/**
+ * @param {HTMLElement} wrapper
+ * @param {AbortSignal} signal
+ * @param {BlockPluginRuntimeContext} runtimeContext
+ * @param {ReturnType<typeof createImageSources>} sources
+ */
+function createImageView(wrapper,signal,runtimeContext,sources){
+  const document=wrapper.ownerDocument
+  const image=document.createElement('img')
+  image.className=CSS.image
+  const caption = imagePart(document, CSS.caption)
+  caption.dataset.placeholder=runtimeContext.t('caption','Caption')
+
+  const empty=createMediaDropzone({ownerDocument:document,prefix:CSS.wrapper,icon:ICON_SELECT,
+    uploadText:runtimeContext.t('dropzoneUpload','Upload'),afterText:runtimeContext.t('dropzoneText','an image from your device or drag and drop it here'),
+    urlPrefix:runtimeContext.t('dropzoneUrlPrefix','or'),emptyText:runtimeContext.t('emptyReadonly','No image'),readOnly:false,signal,
+    onUpload:sources.chooseFile,inlineActions:[{label:runtimeContext.t('dropzoneUrl','Insert by URL'),onSelect:sources.openUrl}],
+    actions:sources.actions,
+  })
+  const emptyReadonly = imagePart(document, CSS.select)
+  emptyReadonly.setAttribute('data-oe-clipboard-ignore','')
+  emptyReadonly.textContent=runtimeContext.t('emptyReadonly','No image')
+
+  const controls = imagePart(document, CSS.actions+' oe-plugin-controls')
+  const mainView = imagePart(document, CSS.actionsView)
+  const sourceView = imagePart(document, CSS.actionsView)
+  sourceView.hidden=true
+  const restoreSource=()=>{sourceView.hidden=true;mainView.hidden=false}
+  const actionButton = (extraClass = '') => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = CSS.actionBtn + ' oe-plugin-action' + extraClass
+    return button
+  }
+  /** @param {string} label @param {string} icon */
+  const action=(label,icon)=>{
+    const button = actionButton()
+    setTrustedHtml(button,icon)
+    button.append(document.createTextNode(label))
+    button.addEventListener('mousedown',event=>event.preventDefault(),{signal})
+    return button
+  }
+  /** @param {HTMLButtonElement} button @param {()=>void} select */
+  const bindSource=(button,select)=>{
+    button.addEventListener('click',()=>{select();restoreSource()},{signal})
+    return button
+  }
+  const dropdown = imagePart(document, CSS.dropdown)
+  const settings=action(runtimeContext.t('settings','Settings'),ICON_SETTINGS)
+  settings.setAttribute('aria-haspopup','true')
+  const panel = imagePart(document, CSS.dropdownPanel)
+  panel.setAttribute('role','group');panel.setAttribute('aria-label',runtimeContext.t('settings','Settings'))
+  dropdown.append(settings,panel)
+  const closeSettings = bindSettingsDropdown(dropdown, settings, panel, { signal, openClass: CSS.dropdownOpen })
+  const replace=action(runtimeContext.t('replace','Replace'),ICON_REPLACE)
+  insertTrustedHtml(replace,'beforeend',ICON_CHEVRON_RIGHT)
+  replace.addEventListener('click',()=>{closeSettings();mainView.hidden=true;sourceView.hidden=false},{signal})
+  const back=action(runtimeContext.t('back','Back'),ICON_BACK)
+  back.addEventListener('click',restoreSource,{signal})
+  const upload=bindSource(action(runtimeContext.t('upload','Upload'),ICON_UPLOAD),sources.chooseFile)
+  const urlButton=bindSource(action(runtimeContext.t('url','URL'),ICON_URL),sources.openUrl)
+  const remove = actionButton(' oe-plugin-action--danger ' + CSS.actionBtnDanger)
+  remove.setAttribute('aria-label',runtimeContext.t('delete','Delete'))
+  setTrustedHtml(remove,ICON_TRASH)
+  mainView.append(dropdown,replace,remove)
+  sourceView.append(back,upload)
+  controls.append(mainView,sourceView)
+
+  remove.addEventListener('click',sources.remove,{signal})
+  for(const item of sources.actions){
+    const button = actionButton()
+    if(item.icon)insertTrustedHtml(button,'afterbegin',item.icon)
+    button.append(document.createTextNode(item.label))
+    sourceView.appendChild(bindSource(button,item.onSelect))
+  }
+  sourceView.append(urlButton)
+
+  const container = imagePart(document, CSS.imageContainer)
+  container.append(image,caption)
+  wrapper.append(empty,emptyReadonly,container,controls)
+
+  /** @param {boolean} hasImage @param {boolean} readOnly */
+  function show(hasImage,readOnly){
+    wrapper.classList.toggle(CSS.filled,hasImage)
+    empty.hidden=hasImage||readOnly
+    emptyReadonly.hidden=hasImage||!readOnly
+    container.hidden=!hasImage
+    controls.hidden=readOnly||!hasImage
+    controls.inert=readOnly
+    if(readOnly||!hasImage){closeSettings();restoreSource()}
+  }
+  return {image,caption,container,empty,panel,show}
 }

@@ -32,7 +32,7 @@
     "./styles.css": "./src/styles/plugins/image.css"
   },
   "dependencies": {
-    "@shelamkoff/rector-model": "2.0.2"
+    "@shelamkoff/rector-model": "2.1.0"
   },
   "devDependencies": {
     "@shelamkoff/rector-core": "2.0.2",

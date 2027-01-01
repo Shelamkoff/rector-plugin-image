@@ -1,5 +1,5 @@
 import { uploadImageFile } from './remoteUpload.js'
-import { readImageDataUrl } from '../shared/readImageDataUrl.js'
+import { readImageDataUrl } from '@shelamkoff/rector-model/plugins/shared/readImageDataUrl.js'
 
 /** @typedef {(file:File,context:{signal:AbortSignal})=>Promise<{url:string,alt?:string}>} UploadFn */
 
@@ -21,7 +21,11 @@ export class ImageUploader {
    */
   async handle(file, onResolve, signal, ownerDocument = globalThis.document) {
     if (signal?.aborted) return
-    if (this.#uploadFn) await uploadImageFile(this.#uploadFn, file, onResolve, signal, ownerDocument)
-    else await readImageDataUrl(file, onResolve, signal, ownerDocument)
+    if (this.#uploadFn) return uploadImageFile(this.#uploadFn, file, onResolve, signal, ownerDocument)
+    try {
+      await readImageDataUrl(file, onResolve, signal, ownerDocument)
+    } catch {
+      // A single image can be retried even if the owner could not create a reader.
+    }
   }
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { openSourceEditor, preloadSourceEditor } from '../src/plugins/shared/sourceEditor.js'
+import { openSourceEditor, preloadSourceEditor } from '@shelamkoff/rector-model/plugins/shared/sourceEditor.js'
 
 class OwnerAbortController {
   constructor() {

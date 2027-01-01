@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { closeFileInputs, triggerFileInput } from '../src/plugins/shared/fileInput.js'
+import { closeFileInputs, triggerFileInput } from '@shelamkoff/rector-model/plugins/shared/fileInput.js'
 
 function pickerFixture({ create, beforeAppend, append, files = [] } = {}) {
   const listeners = new Map()

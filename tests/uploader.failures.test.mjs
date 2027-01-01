@@ -19,6 +19,25 @@ for (const mode of ['local', 'remote']) {
   })
 }
 
+test('ImageUploader keeps a reader setup failure local and accepts a retry', async () => {
+  const { readers, document, file, controller } = controlledFileReader()
+  const Reader = document.defaultView.FileReader
+  document.defaultView.FileReader = class {
+    constructor() { throw new Error('Reader unavailable') }
+  }
+  const uploader = new ImageUploader({})
+  const results = []
+  const start = () => uploader.handle(file, result => results.push(result), controller.signal, document)
+  await start()
+  assert.deepEqual(results, [])
+  assert.equal(getEventListeners(controller.signal, 'abort').length, 0)
+  document.defaultView.FileReader = Reader
+  const retry = start()
+  readers[0].complete('data:image/png;base64,AQ==')
+  await retry
+  assert.deepEqual(results, [{ url: 'data:image/png;base64,AQ==' }])
+})
+
 test('ImageUploader releases event handlers after completion and does not reapply a queued load', async () => {
   const { readers, document, file, controller } = controlledFileReader()
   let calls = 0

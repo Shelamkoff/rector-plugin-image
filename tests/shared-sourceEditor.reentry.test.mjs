@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { openSourceEditor, preloadSourceEditor } from '../src/plugins/shared/sourceEditor.js'
-import { createPluginLayer } from '../src/plugins/shared/layer.js'
+import { openSourceEditor, preloadSourceEditor } from '@shelamkoff/rector-model/plugins/shared/sourceEditor.js'
+import { createPluginLayer } from '@shelamkoff/rector-model/plugins/shared/layer.js'
 
 // A detached owning-document DOM with real AbortSignal listener semantics.
 // Tests exercise the exported editor actions rather than their private cache.
